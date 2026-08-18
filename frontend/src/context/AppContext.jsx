@@ -21,6 +21,78 @@ export function AppProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const [notifCount, setNotifCount] = useState(0);
 
+  const DEFAULT_LOCATION = {
+    lat: 23.2325,
+    lng: 87.0713,
+    name: "Bankura, West Bengal",
+    isGPS: false,
+  };
+
+  const [location, setLocation] = useState(() => {
+    try {
+      const saved = localStorage.getItem("rq_user_loc");
+      return saved ? JSON.parse(saved) : DEFAULT_LOCATION;
+    } catch {
+      return DEFAULT_LOCATION;
+    }
+  });
+  const [locationLoading, setLocationLoading] = useState(false);
+
+  const fetchCurrentLocation = useCallback(async () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      toast("Geolocation is not supported by your browser.", "error");
+      return;
+    }
+    setLocationLoading(true);
+    toast("📡 Fetching your current location…", "info");
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        let placeName = `${lat.toFixed(3)}°N, ${lng.toFixed(3)}°E`;
+
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
+            { headers: { "Accept-Language": "en" } }
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const addr = data.address || {};
+            const locality =
+              addr.suburb ||
+              addr.neighbourhood ||
+              addr.village ||
+              addr.town ||
+              addr.city ||
+              addr.county ||
+              addr.state_district ||
+              "Your Location";
+            const state = addr.state || "";
+            placeName = state ? `${locality}, ${state}` : locality;
+          }
+        } catch {
+          /* fallback to coordinates */
+        }
+
+        const newLoc = { lat, lng, name: placeName, isGPS: true };
+        setLocation(newLoc);
+        try {
+          localStorage.setItem("rq_user_loc", JSON.stringify(newLoc));
+        } catch {}
+        setLocationLoading(false);
+        toast(`📍 Location updated: ${placeName}`, "success");
+      },
+      (err) => {
+        setLocationLoading(false);
+        let msg = "Could not fetch location. Please check browser permissions.";
+        if (err.code === 1) msg = "Location permission denied by browser.";
+        toast(msg, "error");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }, [toast]);
+
   useEffect(() => {
     const on = () => setOnline(true);
     const off = () => setOnline(false);
@@ -106,6 +178,10 @@ export function AppProvider({ children }) {
         notifCount,
         refreshNotifs,
         queueAction,
+        location,
+        setLocation,
+        locationLoading,
+        fetchCurrentLocation,
       }}
     >
       {children}

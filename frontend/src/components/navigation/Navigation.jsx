@@ -8,17 +8,22 @@ import { cx } from "../../utils/format.js";
 /* ------------------------------------------------------------ Header */
 export function Header() {
   const { user } = useAuth();
-  const { lowInternet, setLowInternet, online, notifCount } = useApp();
+  const { lowInternet, setLowInternet, online, notifCount, location, locationLoading, fetchCurrentLocation } = useApp();
   const navigate = useNavigate();
-  const loc = user && user.location ? user.location.name : "Bankura";
+  const locName = location?.name || (user && user.location ? user.location.name : "Bankura");
 
   return (
     <header className="topbar">
       <div className="topbar-inner">
         <Logo size={30} />
-        <span className="topbar-loc" title="Your location">
-          {online ? `📍 ${loc}` : "📡 Offline — using saved data"}
-        </span>
+        <button
+          className={cx("topbar-loc-btn", locationLoading && "loading")}
+          onClick={fetchCurrentLocation}
+          title="Click to fetch your current GPS location and update nearby healthcare recommendations"
+          aria-label="Fetch current location"
+        >
+          {locationLoading ? "📡 Detecting Location…" : `📍 ${locName}`}
+        </button>
         <div className="topbar-actions">
           <button
             className={cx("lownet-toggle", lowInternet && "on")}

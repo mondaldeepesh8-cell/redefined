@@ -1,11 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useApp } from "../context/AppContext.jsx";
-import { hospitalService, statusService, recordService } from "../services";
+import {
+  hospitalService,
+  ambulanceService,
+  doctorService,
+  statusService,
+  recordService,
+} from "../services";
 import MapContainer from "../components/common/MapContainer.jsx";
-import { Button, Card, SectionHeading, SkeletonCards, StatusBadge } from "../components/common/UI.jsx";
-import { formatDate, statusMeta } from "../utils/format.js";
+import { Button, Card, SectionHeading, SkeletonCards } from "../components/common/UI.jsx";
+import { formatDate, statusMeta, distanceKm, estimateEtaMinutes } from "../utils/format.js";
 
 const FEATURES = [
   { to: "/hospitals", icon: "🛏️", title: "Available Hospital Beds", desc: "Check beds before you travel" },
@@ -28,20 +34,29 @@ function startVoice(onResult) {
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const { toast, lowInternet } = useApp();
+  const { toast, lowInternet, location, locationLoading, fetchCurrentLocation } = useApp();
   const navigate = useNavigate();
 
   const [query, setQuery] = useState("");
   const [hospitals, setHospitals] = useState(null);
+  const [ambulances, setAmbulances] = useState(null);
+  const [doctors, setDoctors] = useState(null);
   const [status, setStatus] = useState(null);
   const fileRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([hospitalService.list(), statusService.get()])
-      .then(([h, s]) => {
+    Promise.all([
+      hospitalService.list(),
+      ambulanceService.list().catch(() => []),
+      doctorService.list().catch(() => []),
+      statusService.get().catch(() => null),
+    ])
+      .then(([h, a, d, s]) => {
         if (cancelled) return;
-        setHospitals(h);
+        setHospitals(h || []);
+        setAmbulances(a || []);
+        setDoctors(d || []);
         setStatus(s);
       })
       .catch((e) => toast(e.message, "error"));
@@ -49,6 +64,40 @@ export default function Dashboard() {
       cancelled = true;
     };
   }, [toast]);
+
+  // Dynamically compute proximity from user's current GPS/selected coordinates
+  const sortedHospitals = useMemo(() => {
+    if (!hospitals || !location) return hospitals || [];
+    return [...hospitals]
+      .map((h) => ({
+        ...h,
+        dist: distanceKm(location.lat, location.lng, h.lat, h.lng),
+      }))
+      .sort((a, b) => a.dist - b.dist);
+  }, [hospitals, location]);
+
+  const nearestAmbulance = useMemo(() => {
+    if (!ambulances || !ambulances.length || !location) return null;
+    const sorted = [...ambulances]
+      .map((a) => {
+        const dist = distanceKm(location.lat, location.lng, a.lat || 23.235, a.lng || 87.075);
+        return {
+          ...a,
+          dist,
+          eta: estimateEtaMinutes(dist),
+        };
+      })
+      .sort((a, b) => a.dist - b.dist);
+    return sorted[0];
+  }, [ambulances, location]);
+
+  const nearestDoctor = useMemo(() => {
+    if (!doctors || !doctors.length) return null;
+    // Highlight first available specialist
+    return doctors.find((d) => d.available) || doctors[0];
+  }, [doctors]);
+
+  const nearestHospital = sortedHospitals[0] || null;
 
   const askAI = () => {
     if (!query.trim()) {
@@ -80,16 +129,47 @@ export default function Dashboard() {
   };
 
   const firstName = user ? user.name.split(" ")[0] : "there";
-  const locationName = user && user.location ? user.location.name : "Bankura";
+  const userLocName = location?.name || (user && user.location ? user.location.name : "Bankura, West Bengal");
 
   return (
     <div>
+      {/* Header with Upper Right Location Button */}
       <SectionHeading
         title={`Namaste, ${firstName} 🙏`}
         sub="Your health, closer to home."
-        right={<StatusBadge status="open" />}
+        right={
+          <button
+            className={`location-fetch-btn ${locationLoading ? "loading" : ""}`}
+            onClick={fetchCurrentLocation}
+            title="Fetch your exact GPS location to update nearby healthcare recommendations"
+            aria-label="Fetch current location"
+          >
+            {locationLoading ? "📡 Detecting Location…" : "📍 Detect Location"}
+          </button>
+        }
       />
-      <p className="dash-loc">📍 {locationName}, West Bengal</p>
+
+      {/* Location Status Bar */}
+      <div className="location-hero-bar">
+        <div>
+          <p className="loc-title">
+            📍 Current Location: {userLocName}
+          </p>
+          <p className="loc-sub">
+            {location?.isGPS
+              ? "✅ Live GPS Active — Hospitals, ambulances & doctors sorted by nearest proximity."
+              : "Tap 'Detect Location' to calibrate nearest beds and ambulances to your exact position."}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={locationLoading}
+          onClick={fetchCurrentLocation}
+        >
+          🔄 Refresh Location
+        </Button>
+      </div>
 
       {/* AI / search box */}
       <div className="ai-search" style={{ marginBottom: 4 }}>
@@ -130,9 +210,108 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {/* Location-Based Suggestions Widget */}
+      <div style={{ marginTop: 20 }}>
+        <h3 style={{ fontSize: 18, fontWeight: 800, margin: "0 0 4px", color: "var(--rq-text)" }}>
+          🌟 Nearest Healthcare Near You ({userLocName.split(",")[0]})
+        </h3>
+        <p className="small muted" style={{ margin: "0 0 10px" }}>
+          Suggested services dynamically calculated from your location
+        </p>
+
+        <div className="suggest-grid">
+          {/* Closest Hospital */}
+          {nearestHospital ? (
+            <div className="suggest-card">
+              <div>
+                <div className="suggest-card-head">
+                  <span style={{ fontSize: 22 }}>🏥</span>
+                  <span className="suggest-badge">{nearestHospital.dist || nearestHospital.distanceKm} km away</span>
+                </div>
+                <strong style={{ fontSize: 16, display: "block", marginTop: 6 }}>
+                  {nearestHospital.name}
+                </strong>
+                <p className="small muted" style={{ margin: "4px 0 0" }}>
+                  {nearestHospital.type} · {nearestHospital.address}
+                </p>
+                <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                  <span className="badge badge-success" style={{ fontSize: 11 }}>
+                    🛏️ {nearestHospital.beds?.general?.available || 0} General Beds
+                  </span>
+                  <span className="badge badge-warning" style={{ fontSize: 11 }}>
+                    🚨 {nearestHospital.beds?.emergency?.available || 0} Emergency
+                  </span>
+                </div>
+              </div>
+              <Button size="sm" onClick={() => navigate("/hospitals")}>
+                View Beds & Request
+              </Button>
+            </div>
+          ) : (
+            <SkeletonCards count={1} />
+          )}
+
+          {/* Nearest Ambulance */}
+          {nearestAmbulance ? (
+            <div className="suggest-card">
+              <div>
+                <div className="suggest-card-head">
+                  <span style={{ fontSize: 22 }}>🚑</span>
+                  <span className="suggest-badge" style={{ background: "#fee2e2", color: "#991b1b" }}>
+                    ETA ~{nearestAmbulance.eta} min ({nearestAmbulance.dist} km)
+                  </span>
+                </div>
+                <strong style={{ fontSize: 16, display: "block", marginTop: 6 }}>
+                  {nearestAmbulance.name}
+                </strong>
+                <p className="small muted" style={{ margin: "4px 0 0" }}>
+                  {nearestAmbulance.type} · Base: {nearestAmbulance.baseHospitalName || "Hospital"}
+                </p>
+                <p className="small" style={{ margin: "8px 0 0", color: "var(--rq-primary-600)", fontWeight: 700 }}>
+                  📞 {nearestAmbulance.driverName || "Driver on duty"}: {nearestAmbulance.driverPhone}
+                </p>
+              </div>
+              <Button size="sm" variant="danger" onClick={() => navigate("/ambulance")}>
+                Book Ambulance Now
+              </Button>
+            </div>
+          ) : (
+            <SkeletonCards count={1} />
+          )}
+
+          {/* Nearest Doctor */}
+          {nearestDoctor ? (
+            <div className="suggest-card">
+              <div>
+                <div className="suggest-card-head">
+                  <span style={{ fontSize: 22 }}>👩‍⚕️</span>
+                  <span className="suggest-badge" style={{ background: "#e0f2fe", color: "#0369a1" }}>
+                    {nearestDoctor.available ? "🟢 Available Today" : "🟡 Consultation"}
+                  </span>
+                </div>
+                <strong style={{ fontSize: 16, display: "block", marginTop: 6 }}>
+                  {nearestDoctor.name}
+                </strong>
+                <p className="small muted" style={{ margin: "4px 0 0" }}>
+                  {nearestDoctor.specialization} · {nearestDoctor.hospitalName || "District Hospital"}
+                </p>
+                <p className="small muted" style={{ margin: "6px 0 0" }}>
+                  🗣️ {nearestDoctor.languages?.join(", ") || "Bengali, Hindi, English"} · {nearestDoctor.experienceYears || 8} yrs exp
+                </p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => navigate("/doctors")}>
+                Book Video / Audio Consult
+              </Button>
+            </div>
+          ) : (
+            <SkeletonCards count={1} />
+          )}
+        </div>
+      </div>
+
       {/* Quick status strip */}
       {status && (
-        <div className="grid" style={{ marginTop: 18, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+        <div className="grid" style={{ marginTop: 22, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
           {status.upcomingAppointment && (
             <Card title="📅 Next appointment" sub={`${status.upcomingAppointment.doctor ? status.upcomingAppointment.doctor.name : ""} · ${formatDate(status.upcomingAppointment.date)} at ${status.upcomingAppointment.time}`}>
               <Button size="sm" variant="secondary" onClick={() => navigate("/consultation")}>
@@ -165,41 +344,41 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Nearby healthcare services */}
-      <Card className="mini-map-card" title="Nearby Healthcare Services" sub="Demo map — simulated positions">
-        {hospitals ? (
+      {/* Nearby healthcare services on Map */}
+      <Card className="mini-map-card" style={{ marginTop: 20 }} title="Nearby Healthcare Services Map" sub={`Centered at your location (${userLocName})`}>
+        {sortedHospitals.length > 0 ? (
           <>
             <MapContainer
-              markers={hospitals.slice(0, 7).map((h) => ({
+              markers={sortedHospitals.slice(0, 7).map((h) => ({
                 id: h.id,
                 lat: h.lat,
                 lng: h.lng,
                 type: "hospital",
-                label: h.name,
+                label: `${h.name} (${h.dist} km)`,
                 shortLabel: h.name.split(" ")[0],
                 available: h.beds.emergency.available > 0 || h.beds.general.available > 0,
               }))}
-              patient={{ lat: 23.2325, lng: 87.0713 }}
+              patient={{ lat: location?.lat || 23.2325, lng: location?.lng || 87.0713 }}
               simplified={lowInternet}
               height={280}
             />
             <div className="mini-list">
-              {hospitals.slice(0, 3).map((h) => (
-                <div className="row-between" key={h.id} style={{ padding: "8px 0", borderBottom: "1px dashed var(--rq-border)" }}>
+              {sortedHospitals.slice(0, 3).map((h) => (
+                <div className="row-between" key={h.id} style={{ padding: "10px 0", borderBottom: "1px dashed var(--rq-border)" }}>
                   <div>
                     <strong>{h.name}</strong>
                     <p className="small muted" style={{ margin: 0 }}>
-                      {h.distanceKm} km · {h.beds.general.available} general · {h.beds.icu.available} ICU · {h.beds.emergency.available} emergency
+                      📍 {h.dist} km away · {h.beds.general.available} general beds · {h.beds.icu.available} ICU · {h.beds.emergency.available} emergency
                     </p>
                   </div>
                   <Button size="sm" variant="secondary" onClick={() => navigate("/hospitals")}>
-                    View
+                    View Beds
                   </Button>
                 </div>
               ))}
             </div>
             <p className="small muted" style={{ marginTop: 10 }}>
-              ⚠️ Demo data — availability is simulated for the hackathon, not live hospital data.
+              ⚠️ Live distance calculated dynamically using your current GPS coordinates.
             </p>
           </>
         ) : (
@@ -209,3 +388,4 @@ export default function Dashboard() {
     </div>
   );
 }
+

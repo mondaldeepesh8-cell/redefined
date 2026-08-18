@@ -84,3 +84,27 @@ export function bedTone(available, total) {
 export function readingSeconds(text) {
   return Math.max(3, Math.round((text || "").split(" ").length / 3));
 }
+
+/** Haversine distance in km between two coordinate points. */
+export function distanceKm(lat1, lon1, lat2, lon2) {
+  if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+  const R = 6371; // Earth radius in km
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+}
+
+/** Estimated ETA in minutes based on distance. */
+export function estimateEtaMinutes(distKm) {
+  if (!distKm || distKm <= 0) return 5;
+  // Assume avg 30 km/h in mixed rural/urban traffic + 3 min dispatch overhead
+  return Math.max(3, Math.round(distKm * 2 + 3));
+}
+

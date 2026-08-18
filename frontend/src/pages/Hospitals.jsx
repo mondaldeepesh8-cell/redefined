@@ -4,7 +4,7 @@ import { hospitalService } from "../services";
 import { HospitalCard } from "../components/cards/Cards.jsx";
 import MapContainer from "../components/common/MapContainer.jsx";
 import { Button, Card, EmptyState, Field, Modal, SearchBar, SectionHeading, SkeletonCards } from "../components/common/UI.jsx";
-import { cx, timeAgo } from "../utils/format.js";
+import { cx, timeAgo, distanceKm } from "../utils/format.js";
 
 const TYPE_FILTERS = [
   { value: "all", label: "All Types" },
@@ -21,7 +21,7 @@ const BED_FILTERS = [
 ];
 
 export default function Hospitals() {
-  const { toast, lowInternet } = useApp();
+  const { toast, lowInternet, location } = useApp();
   const [hospitals, setHospitals] = useState(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -37,14 +37,21 @@ export default function Hospitals() {
     setError("");
     hospitalService
       .list(params)
-      .then(setHospitals)
+      .then((list) => {
+        if (!list) return setHospitals([]);
+        const sorted = (location ? list.map((h) => ({
+          ...h,
+          distanceKm: distanceKm(location.lat, location.lng, h.lat, h.lng) || h.distanceKm,
+        })) : list).sort((a, b) => (a.distanceKm || 0) - (b.distanceKm || 0));
+        setHospitals(sorted);
+      })
       .catch((e) => setError(e.message));
   };
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [location]);
 
   const applyFilters = () => {
     load({ type: type === "all" ? "" : type, hasBed: bed, q });

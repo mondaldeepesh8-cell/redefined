@@ -4,12 +4,12 @@ import { ambulanceService } from "../services";
 import { AmbulanceCard } from "../components/cards/Cards.jsx";
 import MapContainer from "../components/common/MapContainer.jsx";
 import { Button, Card, EmptyState, Field, Modal, SectionHeading, SkeletonCards, StatusBadge } from "../components/common/UI.jsx";
-import { cx, statusMeta } from "../utils/format.js";
+import { cx, statusMeta, distanceKm, estimateEtaMinutes } from "../utils/format.js";
 
 const STEPS = ["booked", "assigned", "on-the-way", "arrived"];
 
 export default function Ambulance() {
-  const { toast, lowInternet } = useApp();
+  const { toast, lowInternet, location } = useApp();
   const [ambulances, setAmbulances] = useState(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
@@ -20,7 +20,23 @@ export default function Ambulance() {
   const pollRef = useRef(null);
 
   const load = () => {
-    ambulanceService.list().then(setAmbulances).catch((e) => setError(e.message));
+    ambulanceService
+      .list()
+      .then((list) => {
+        if (!list) return setAmbulances([]);
+        const updated = location
+          ? list.map((a) => {
+              const d = distanceKm(location.lat, location.lng, a.lat || 23.235, a.lng || 87.075);
+              return {
+                ...a,
+                distanceKm: d,
+                etaMinutes: estimateEtaMinutes(d),
+              };
+            }).sort((a, b) => a.distanceKm - b.distanceKm)
+          : list;
+        setAmbulances(updated);
+      })
+      .catch((e) => setError(e.message));
   };
 
   useEffect(() => {
@@ -28,7 +44,7 @@ export default function Ambulance() {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, []);
+  }, [location]);
 
   const book = async () => {
     if (!bookModal) return;
@@ -124,7 +140,7 @@ export default function Ambulance() {
       <Card className="amb-map-wrap" title="Live map" sub={booking ? "Your ambulance route is highlighted" : "Available ambulances near you"}>
         <MapContainer
           markers={markers}
-          patient={{ lat: 23.2325, lng: 87.0713 }}
+          patient={{ lat: location?.lat || 23.2325, lng: location?.lng || 87.0713 }}
           route={route}
           simplified={lowInternet}
           onMarkerClick={(m) => {
