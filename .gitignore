@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# builds
+.next/
+out/
+dist/
+frontend/dist/
+backend/data/store.json
+
+# env & secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# logs & misc
+*.log
+.DS_Store
+npm-debug.log*
