@@ -15,7 +15,7 @@ import Notifications from "../pages/Notifications.jsx";
 import Admin from "../pages/Admin.jsx";
 import DoctorDashboard from "../pages/DoctorDashboard.jsx";
 
-import { Sidebar, BottomNav } from "../components/navigation/Navigation.jsx";
+import { Header, Sidebar, BottomNav } from "../components/navigation/Navigation.jsx";
 import { EmergencyButton, Toasts, LowInternetBanner } from "../components/common/UI.jsx";
 
 /** Main app layout: header + sidebar (desktop) + bottom nav (mobile). */
@@ -24,7 +24,10 @@ function AppLayout() {
     <div className="app-shell">
       <Sidebar />
       <div className="main-area">
-        <Outlet />
+        <Header />
+        <main className="main-content">
+          <Outlet />
+        </main>
       </div>
       <BottomNav />
       <EmergencyButton />

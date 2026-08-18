@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 // ResQRoute — Vite configuration.
 // In development the frontend proxies /api to the Express backend.
 export default defineConfig({
+  base: "/",
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
