@@ -7,7 +7,7 @@ import { cx } from "../../utils/format.js";
 
 /* ------------------------------------------------------------ Header */
 export function Header() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { lowInternet, setLowInternet, online, notifCount } = useApp();
   const navigate = useNavigate();
   const loc = user && user.location ? user.location.name : "Bankura";
@@ -40,19 +40,11 @@ export function Header() {
           </div>
           <button
             className="icon-btn"
-            onClick={() => navigate(user && user.role === "patient" ? "/status" : "/")}
-            aria-label="My profile"
+            onClick={() => navigate("/status")}
+            aria-label="My Status"
+            title="My Status"
           >
-            👤
-          </button>
-          <button
-            className="btn btn-sm btn-ghost"
-            onClick={() => {
-              logout();
-              navigate("/");
-            }}
-          >
-            Logout
+            📊
           </button>
         </div>
       </div>
@@ -61,49 +53,29 @@ export function Header() {
 }
 
 /* ------------------------------------------------------------ Nav links */
-const PATIENT_LINKS = [
+const ALL_LINKS = [
   { to: "/dashboard", icon: "🏠", label: "Home" },
   { to: "/hospitals", icon: "🛏️", label: "Hospital Beds" },
-  { to: "/doctors", icon: "👩‍⚕️", label: "Doctors" },
-  { to: "/consultation", icon: "📹", label: "Consultation" },
+  { to: "/doctors", icon: "👩‍⚕️", label: "Find Doctors" },
+  { to: "/consultation", icon: "📹", label: "Video Consult" },
   { to: "/ambulance", icon: "🚑", label: "Ambulance" },
   { to: "/medicines", icon: "💊", label: "My Medicines" },
   { to: "/ai-assistant", icon: "🤖", label: "AI Assistant" },
   { to: "/status", icon: "📊", label: "My Status" },
   { to: "/records", icon: "🗂️", label: "Health Records" },
   { to: "/notifications", icon: "🔔", label: "Notifications" },
+  { to: "/doctor", icon: "🩺", label: "Doctor Portal" },
+  { to: "/admin", icon: "⚙️", label: "Admin Portal" },
 ];
-
-const DOCTOR_LINKS = [
-  { to: "/doctor", icon: "🏥", label: "Dashboard" },
-  { to: "/hospitals", icon: "🛏️", label: "Hospitals" },
-  { to: "/medicines", icon: "💊", label: "Prescriptions" },
-  { to: "/notifications", icon: "🔔", label: "Notifications" },
-];
-
-const ADMIN_LINKS = [
-  { to: "/admin", icon: "🏥", label: "Admin Dashboard" },
-  { to: "/hospitals", icon: "🛏️", label: "Hospitals" },
-  { to: "/doctors", icon: "👩‍⚕️", label: "Doctors" },
-  { to: "/notifications", icon: "🔔", label: "Notifications" },
-];
-
-function linksForRole(role) {
-  if (role === "doctor") return DOCTOR_LINKS;
-  if (role === "admin") return ADMIN_LINKS;
-  return PATIENT_LINKS;
-}
 
 /* ------------------------------------------------------------ Sidebar (desktop) */
 export function Sidebar() {
-  const { user } = useAuth();
-  const links = linksForRole(user ? user.role : "patient");
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <div className="brand-row">
         <Logo size={34} withText />
       </div>
-      {links.map((l) => (
+      {ALL_LINKS.map((l) => (
         <NavLink key={l.to} to={l.to} className={({ isActive }) => cx("nav-link", isActive && "active")}>
           <span className="nav-ico">{l.icon}</span>
           {l.label}
@@ -112,43 +84,26 @@ export function Sidebar() {
       <div className="sidebar-foot">
         ResQRoute · Smart India Hackathon 2026
         <br />
-        Demo data — not live hospital data.
+        Direct Access Enabled
       </div>
     </aside>
   );
 }
 
 /* ------------------------------------------------------------ BottomNav (mobile) */
+const BOTTOM_ITEMS = [
+  { to: "/dashboard", icon: "🏠", label: "Home" },
+  { to: "/hospitals", icon: "🛏️", label: "Beds" },
+  { to: "/doctors", icon: "👩‍⚕️", label: "Doctors" },
+  { to: "/ambulance", icon: "🚑", label: "Ambulance" },
+  { to: "/medicines", icon: "💊", label: "Medicines" },
+  { to: "/status", icon: "📊", label: "Status" },
+];
+
 export function BottomNav() {
-  const { user } = useAuth();
-  const role = user ? user.role : "patient";
-  let items;
-  if (role === "doctor") {
-    items = [
-      { to: "/doctor", icon: "🏥", label: "Home" },
-      { to: "/hospitals", icon: "🛏️", label: "Hospitals" },
-      { to: "/medicines", icon: "💊", label: "Medicines" },
-      { to: "/notifications", icon: "🔔", label: "Alerts" },
-    ];
-  } else if (role === "admin") {
-    items = [
-      { to: "/admin", icon: "🏥", label: "Home" },
-      { to: "/hospitals", icon: "🛏️", label: "Hospitals" },
-      { to: "/doctors", icon: "👩‍⚕️", label: "Doctors" },
-      { to: "/notifications", icon: "🔔", label: "Alerts" },
-    ];
-  } else {
-    items = [
-      { to: "/dashboard", icon: "🏠", label: "Home" },
-      { to: "/doctors", icon: "👩‍⚕️", label: "Doctors" },
-      { to: "/ambulance", icon: "🚑", label: "Ambulance" },
-      { to: "/medicines", icon: "💊", label: "Medicines" },
-      { to: "/status", icon: "📊", label: "My Status" },
-    ];
-  }
   return (
     <nav className="bottom-nav" aria-label="Bottom navigation">
-      {items.map((it) => (
+      {BOTTOM_ITEMS.map((it) => (
         <NavLink
           key={it.to}
           to={it.to}
@@ -161,3 +116,4 @@ export function BottomNav() {
     </nav>
   );
 }
+

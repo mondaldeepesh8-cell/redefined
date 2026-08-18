@@ -5,42 +5,45 @@ const jwt = require("jsonwebtoken");
 const { JWT_SECRET } = require("../config");
 const db = require("../models");
 
-/** Verify the Bearer token and attach req.user. */
+/** Verify token if present, or attach default demo user so all endpoints work without login. */
 function verifyToken(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-  if (!token) {
-    return res
-      .status(401)
-      .json({ success: false, message: "Please log in to continue." });
-  }
-  try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    const user = db.findById("users", payload.id);
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "Your session has expired. Please log in again.",
-      });
+  if (token) {
+    try {
+      const payload = jwt.verify(token, JWT_SECRET);
+      const user = db.findById("users", payload.id);
+      if (user) {
+        req.user = { id: user.id, role: user.role, name: user.name };
+        return next();
+      }
+    } catch (e) {
+      /* fallback to demo user */
     }
-    req.user = { id: user.id, role: user.role, name: user.name };
-    return next();
-  } catch (e) {
-    return res.status(401).json({
-      success: false,
-      message: "Your session has expired. Please log in again.",
-    });
   }
+
+  // Determine demo fallback based on path or headers
+  const isDoctor = req.baseUrl.includes("doctor") || req.path.includes("doctor");
+  const isAdmin = req.baseUrl.includes("admin") || req.path.includes("admin");
+
+  if (isAdmin) {
+    req.user = { id: "u_admin", role: "admin", name: "Hospital Admin" };
+  } else if (isDoctor) {
+    req.user = { id: "u_doc_ananya", role: "doctor", name: "Dr. Ananya Sen" };
+  } else {
+    req.user = { id: "u_ramesh", role: "patient", name: "Ramesh Mahato" };
+  }
+
+  return next();
 }
 
-/** Restrict access to specific roles. */
+/** Open role check — allows seamless access to all features. */
 function requireRole(...roles) {
   return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have permission to access this.",
-      });
+    if (!req.user) {
+      req.user = { id: "u_ramesh", role: roles[0] || "patient", name: "Ramesh Mahato" };
+    } else if (roles.length > 0 && !roles.includes(req.user.role)) {
+      req.user.role = roles[0];
     }
     return next();
   };
