@@ -47,8 +47,11 @@ app.get(["/api/health", "/.netlify/functions/api/health", "/health"], (req, res)
 app.use("/api", routes);
 app.use("/.netlify/functions/api", routes);
 
-// Production: serve the built React frontend (frontend/dist)
-const distPath = path.join(__dirname, "..", "..", "frontend", "dist");
+// Production: serve the built React frontend (root dist or frontend/dist)
+const rootDistPath = path.join(__dirname, "..", "..", "dist");
+const frontendDistPath = path.join(__dirname, "..", "..", "frontend", "dist");
+const distPath = fs.existsSync(rootDistPath) ? rootDistPath : frontendDistPath;
+
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
   // SPA fallback — all non-API GET routes serve the React app
